@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"runtime/debug"
+	"slices"
 
 	"github.com/openai/openai-go"
 
@@ -207,6 +208,8 @@ func (r *OpenAIRouter) responseMemoryAutoStoreEnabled(ctx *RequestContext) bool 
 	return r.Config.Memory.AutoStore
 }
 
+const memoryHistoryReasoningDropped = "memory extraction reads the history without its thinking or signatures"
+
 func memoryHistoryForExtractor(
 	codecs *protocolcodec.Registry,
 	allowedLossy []string,
@@ -219,20 +222,63 @@ func memoryHistoryForExtractor(
 	if err != nil {
 		return nil, err
 	}
-	encoded, err := engine.EncodeRequest(
-		llmprotocol.OpenAIChatV1,
-		llmprotocol.Request{Generation: 1, Model: "memory-history", Messages: history},
-		llmprotocol.Envelope{},
-	)
+	// Nothing goes back to a client or to the model that signed the thinking.
+	// The extractor reads openai-go parameters, which leave out the thinking
+	// text anyway. So a message's signed and redacted thinking go without an
+	// opt-in, as a Responses blob does. The diagnostic reports both as dropped.
+	semantic, signed := llmprotocol.ProjectReasoningSignatures(
+		llmprotocol.Request{Generation: 1, Model: "memory-history", Messages: history}, llmprotocol.OpenAIChatV1)
+	var redacted bool
+	semantic.Messages, redacted = withoutRedactedReasoning(semantic.Messages)
+	var diagnostics llmprotocol.Diagnostics
+	if len(signed) > 0 || redacted {
+		diagnostics = llmprotocol.Diagnostics{{
+			Target: llmprotocol.OpenAIChatV1,
+			Field:  llmprotocol.LossyFieldReasoningSignature,
+			Action: llmprotocol.DiagnosticDropped,
+			Reason: memoryHistoryReasoningDropped,
+		}}
+	}
+	if len(semantic.Messages) == 0 {
+		// The history held only redacted thinking.
+		recordProtocolDiagnostics(&RequestContext{TargetFormat: llmprotocol.OpenAIChatV1}, diagnostics)
+		return nil, nil
+	}
+	encoded, err := engine.EncodeRequest(llmprotocol.OpenAIChatV1, semantic, llmprotocol.Envelope{})
 	if err != nil {
 		return nil, fmt.Errorf("encode history: %w", err)
 	}
 	// The extraction runs after the reply, so what the encode dropped, such
 	// as a Responses blob, is counted and logged rather than sent to a client.
-	recordProtocolDiagnostics(&RequestContext{TargetFormat: llmprotocol.OpenAIChatV1}, encoded.Diagnostics)
+	recordProtocolDiagnostics(&RequestContext{TargetFormat: llmprotocol.OpenAIChatV1}, append(diagnostics, encoded.Diagnostics...))
 	request, err := parseOpenAIRequest(encoded.Body)
 	if err != nil {
 		return nil, fmt.Errorf("parse encoded history: %w", err)
 	}
 	return request.Messages, nil
+}
+
+// withoutRedactedReasoning copies messages without their redacted thinking,
+// which has no text form. A message left with no content goes too. It never
+// edits the caller's slices.
+func withoutRedactedReasoning(messages []llmprotocol.Message) ([]llmprotocol.Message, bool) {
+	redacted := func(content llmprotocol.Content) bool {
+		return content.Kind == llmprotocol.ContentReasoning && content.Reasoning == llmprotocol.ReasoningScopeRedacted
+	}
+	if !slices.ContainsFunc(messages, func(message llmprotocol.Message) bool {
+		return slices.ContainsFunc(message.Content, redacted)
+	}) {
+		return messages, false
+	}
+	out := make([]llmprotocol.Message, 0, len(messages))
+	for _, message := range messages {
+		if slices.ContainsFunc(message.Content, redacted) {
+			message.Content = slices.DeleteFunc(slices.Clone(message.Content), redacted)
+			if len(message.Content) == 0 {
+				continue
+			}
+		}
+		out = append(out, message)
+	}
+	return out, true
 }

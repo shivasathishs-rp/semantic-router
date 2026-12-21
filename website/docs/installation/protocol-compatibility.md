@@ -1508,8 +1508,11 @@ unsigned plaintext-only reasoning items are omitted. Signed thinking stays
 subject to the signature capability check. Other targets receive the existing
 plaintext representation, with the Responses ciphertext and its `include`
 omitted. Internal Chat paths, including Looper, context recovery, and memory
-history, also drop Responses blobs and the include. Other reasoning continuity
-formats still fail closed on paths that cannot carry them. These omissions are
+history, also drop Responses blobs and the include. Memory history also drops
+signed and redacted thinking from a Messages client whether or not
+`reasoning.signature` is listed, because the memory extractor never reads
+thinking. Other reasoning continuity formats still fail closed on paths that
+cannot carry them. These omissions are
 reported through translation diagnostics.
 
 A gateway in front of OpenAI's models takes the encrypted reasoning back, but

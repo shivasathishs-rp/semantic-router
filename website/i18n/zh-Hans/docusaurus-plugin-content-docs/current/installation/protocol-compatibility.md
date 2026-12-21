@@ -647,7 +647,7 @@ Codex CLI 使用 Responses 端点，并发送多个兼容性字段。Router 的�
 | `strict: false` 的 `text.format` | Codex CLI 的 Approve for me 评审以这种方式请求其回答，所用的 schema 只要求部分属性。带着该标志转发给 `openai` 和 `responses` 后端。Messages 总是强制执行输出 schema，因此 `anthropic` 后端收到不带该标志的 schema，`x-vsr-warnings` 把 `output_format.strict` 报告为 `approximated`。Chat 的 `response_format` 同样如此。 |
 | 省略的 `max_output_tokens` | Codex CLI 不发送输出上限，因此路由到 `anthropic` 后端时会如上文所述得到 `max_tokens: 4096`。推理模型可能在作答之前就把它全部用完，Codex CLI 会把这报告为 `Incomplete response returned, reason: max_output_tokens`。请在把 Codex CLI 发往 `anthropic` 后端的决策上设置正整数的 `request_params.default_max_tokens`。 |
 
-Responses 推理的重放会针对每个所选后端分别投影，包括回退和影子请求。只有当模型池中的每个端点都具有提供方 `type: openai`，并且解析后的地址或配置的基础 URL 的主机恰好是 `api.openai.com` 或 `chatgpt.com`，或以 `.openai.azure.com` 结尾时，该模型才是 OpenAI 托管的 Responses 目标。影子请求只检查它自己的端点。托管目标收到 `content: []` 的加密推理条目；未签名、只有明文的推理条目会被省略。签名的 thinking 仍受签名能力检查的约束。其他目标收到现有的明文表示，省略 Responses 密文及其 `include`。内部 Chat 路径（包括 Looper、上下文恢复和记忆历史）也会丢弃 Responses 数据块和该 include。在无法携带它们的路径上，其他推理连续性格式仍会失败关闭。这些省略会通过翻译诊断报告。Router 的 `previous_response_id` 存储会随条目保留密文。数据块的格式并不能证明它来自哪个账户或模型；重放仍然需要兼容的提供方上下文。
+Responses 推理的重放会针对每个所选后端分别投影，包括回退和影子请求。只有当模型池中的每个端点都具有提供方 `type: openai`，并且解析后的地址或配置的基础 URL 的主机恰好是 `api.openai.com` 或 `chatgpt.com`，或以 `.openai.azure.com` 结尾时，该模型才是 OpenAI 托管的 Responses 目标。影子请求只检查它自己的端点。托管目标收到 `content: []` 的加密推理条目；未签名、只有明文的推理条目会被省略。签名的 thinking 仍受签名能力检查的约束。其他目标收到现有的明文表示，省略 Responses 密文及其 `include`。内部 Chat 路径（包括 Looper、上下文恢复和记忆历史）也会丢弃 Responses 数据块和该 include。无论是否列出 `reasoning.signature`，记忆历史还会丢弃 Messages 客户端的签名 thinking 和 redacted thinking，因为记忆提取器从不读取 thinking。在无法携带它们的路径上，其他推理连续性格式仍会失败关闭。这些省略会通过翻译诊断报告。Router 的 `previous_response_id` 存储会随条目保留密文。数据块的格式并不能证明它来自哪个账户或模型；重放仍然需要兼容的提供方上下文。
 
 每个被接受但未转发的字段都会以 `dropped` 条目出现在 `x-vsr-warnings` 中。
 
