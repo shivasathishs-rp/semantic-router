@@ -12,7 +12,7 @@ import (
 // primary patterns stop matching.
 var (
 	linkPattern            = regexp.MustCompile(`<a[^>]*class="result__a"[^>]*href="([^"]*)"[^>]*>([^<]*)</a>`)
-	snippetPattern         = regexp.MustCompile(`<a[^>]*class="result__snippet"[^>]*>([^<]*(?:<[^>]*>[^<]*</[^>]*>)*[^<]*)</a>`)
+	snippetPattern         = regexp.MustCompile(`<a[^>]*class="result__snippet"[^>]*>((?:[^<]|</?(?:b|strong|em|i)>)*)</a>`)
 	snippetAltPattern      = regexp.MustCompile(`class="result__snippet"[^>]*>([^<]+)`)
 	uddgPattern            = regexp.MustCompile(`uddg=([^&"]+)`)
 	titlePattern           = regexp.MustCompile(`result__a[^>]*>([^<]+)`)
@@ -171,8 +171,10 @@ func extractDomain(raw string) string {
 	return parsed.Host
 }
 
+// cleanHTMLTags drops tags without adding space, because DuckDuckGo bolds
+// query terms inside words and next to punctuation ("<b>regexp</b>.Compile").
 func cleanHTMLTags(s string) string {
-	return strings.TrimSpace(htmlTagPattern.ReplaceAllString(s, " "))
+	return strings.TrimSpace(htmlTagPattern.ReplaceAllString(s, ""))
 }
 
 func cleanExtraWhitespace(s string) string {

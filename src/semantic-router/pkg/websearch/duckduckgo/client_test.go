@@ -189,6 +189,33 @@ func TestSearchFallsBackWhenPrimaryMarkupDoesNotMatch(t *testing.T) {
 	}
 }
 
+func TestParseResultsKeepsWholeSnippetAroundBoldTerms(t *testing.T) {
+	got := parseResults(string(fixture(t, "bold_snippets.html")), 10, t.Logf)
+	want := []string{
+		"Package syntax parses regular expressions into parse trees and compiles parse trees into programs. Most clients of regular expressions will use the facilities of package regexp (such as regexp.Compile and regexp.Match) instead of this package. Syntax The regular expression syntax understood by this package when parsing with the Perl flag is as follows. Parts of the syntax can be disabled by ...",
+		`In Golang, regular expressions, or regex, is a common task in programming that provides a built-in package called "regexp" that allows developers to use regular expressions in their programs.`,
+		"Learn how to use regular expressions (regexp) in Go with examples, syntax, and tips. Find out how to compile, match, replace, split, and more with regexp.",
+		"Source file src / regexp / regexp.go View as plain text",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d results, want %d: %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i].Snippet != want[i] {
+			t.Errorf("result %d (%s) snippet = %q, want %q", i, got[i].URL, got[i].Snippet, want[i])
+		}
+	}
+}
+
+func TestParseResultsUnclosedSnippetDoesNotTakeLaterText(t *testing.T) {
+	page := `<a class="result__a" href="https://a.example">A</a>` +
+		`<a class="result__snippet">About <b>A</b><div class="footer"><a href="/feedback">Feedback</a></div>`
+	got := parseResults(page, 10, t.Logf)
+	if len(got) != 1 || got[0].Snippet != "About" {
+		t.Fatalf("results = %+v, want one result with snippet %q", got, "About")
+	}
+}
+
 func TestSearchClampsResultCount(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(fixture(t, "results.html"))
