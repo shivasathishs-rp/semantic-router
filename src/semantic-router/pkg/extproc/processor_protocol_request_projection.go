@@ -47,6 +47,7 @@ func (r *OpenAIRouter) projectRequestForBackendWithDiagnostics(
 	projected, toolChoiceDiagnostics := llmprotocol.ProjectToolChoiceNone(projected, target)
 	projected, fileDiagnostics := r.projectUnreadableFiles(ctx, projected, model, target)
 	projected, storeDiagnostics := r.projectUnstoredRequest(ctx, projected, target)
+	projected, metadataDiagnostics := r.projectResponseObjectMetadata(ctx, projected, target)
 	projected, capabilityDiagnostics := r.projectUnsupportedCapabilities(projected, model, target)
 	projected, serverToolDiagnostics, err := r.projectServerToolsForBackend(ctx, projected, model, target)
 	if err != nil {
@@ -62,7 +63,7 @@ func (r *OpenAIRouter) projectRequestForBackendWithDiagnostics(
 	projected = r.projectToolCallIDs(ctx, projected, model)
 	projected = r.projectReasoningSigners(ctx, projected, model)
 	return projected, slices.Concat(systemDiagnostics, signatureDiagnostics, reasoningDiagnostics, budgetDiagnostics, verbosityDiagnostics,
-		samplingDiagnostics, toolChoiceDiagnostics, fileDiagnostics, storeDiagnostics, capabilityDiagnostics, serverToolDiagnostics,
+		samplingDiagnostics, toolChoiceDiagnostics, fileDiagnostics, storeDiagnostics, metadataDiagnostics, capabilityDiagnostics, serverToolDiagnostics,
 		customToolDiagnostics, otherDiagnostics), err
 }
 
@@ -284,6 +285,35 @@ func (r *OpenAIRouter) projectUnstoredRequest(
 		return request, nil
 	}
 	return llmprotocol.ProjectUnstoredRequest(request, target)
+}
+
+const responseObjectMetadataReason = "the backend's API carries no free-form request metadata; the Router keeps it on the response object"
+
+// projectResponseObjectMetadata sends a Responses request's metadata only to
+// a backend whose wire format carries free-form request metadata. The Router
+// keeps that metadata on the response object it owns and repeats it to the
+// client, so a Messages backend, whose metadata holds only user_id, gets the
+// request without it, reported as dropped, rather than a refusal. A Chat request's metadata has no such owner and still
+// requires a backend that carries it.
+func (r *OpenAIRouter) projectResponseObjectMetadata(
+	ctx *RequestContext,
+	request llmprotocol.Request,
+	target llmprotocol.WireFormat,
+) (llmprotocol.Request, llmprotocol.Diagnostics) {
+	if ctx == nil || ctx.SourceFormat != llmprotocol.OpenAIResponsesV1 || ctx.ResponseObjectState == nil ||
+		len(request.Metadata) == 0 {
+		return request, nil
+	}
+	if available, ok := r.codecCapabilitiesForFormat(target); !ok || available.Supports(llmprotocol.CapabilityRequestMetadata) {
+		return request, nil
+	}
+	request.Metadata = nil
+	// The source bytes no longer describe the dispatch request.
+	request.Generation++
+	return request, llmprotocol.Diagnostics{{
+		Source: request.Trusted.SourceFormat, Target: target, Field: "metadata",
+		Action: llmprotocol.DiagnosticDropped, Reason: responseObjectMetadataReason,
+	}}
 }
 
 // projectUnreadableFiles sends files as notes to a model that declares its
