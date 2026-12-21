@@ -83,7 +83,8 @@ plugins:
 | `hybrid` | 主后端加可选的回退后端 | `primary`，以及各后端自己的嵌套配置 |
 
 - **`hybrid.strategy`** 缺省为 `sequential`：只有主后端失败或没有返回文档时才运行回退后端。`parallel` 同时发起两个查询，主后端一有文档就返回。
-- **`max_response_bytes`** 限制每个 `external_api` 响应体，省略或为 `0` 时为 4 MiB。OpenAI `direct_search` 的每个向量存储检索响应也使用同样的缺省值。
+- **`max_response_bytes`** 限制每个 `external_api` 响应体，省略或为 `0` 时为 4 MiB，最大可设为 64 MiB。OpenAI `direct_search` 的每个向量存储检索响应也使用同样的缺省值。
+- **`request_format`** 取 `pinecone`、`weaviate`、`elasticsearch` 或 `custom`。`custom` 发送 `request_template`，它是一个 JSON 文档，在加载配置时检查。`{{.Query}}` 或 `${user_content}` 代表查询，`{{.TopK}}` 或 `${top_k}` 代表 `top_k`，`{{.Threshold}}` 或 `${threshold}` 代表召回的 `min_similarity`（缺省为 0）。占位符位于 JSON 字符串内时写为该字符串中转义后的文本；位于字符串外时写为 JSON 值：查询为字符串，`top_k` 为整数，阈值为数字。占位符不能构成对象键。模板中的环境变量引用同样写为 JSON 数据：在字符串内写为转义文本；在字符串外，恰好是一个 JSON 值的值保持为该值，其他值写为字符串。环境变量值中的占位符文本不会被填充。`openai` 来源的 `max_response_bytes` 最大同样为 64 MiB。
 
 源的 `match` 块决定保留哪些文档。缺省情况下：
 

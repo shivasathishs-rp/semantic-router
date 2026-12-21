@@ -88,11 +88,19 @@ func validateExternalAPIRAGBackend(c *ContextSource) error {
 	if apiConfig.Endpoint == "" {
 		return fmt.Errorf("external API endpoint is required")
 	}
-	if apiConfig.RequestFormat == "" {
+	switch apiConfig.RequestFormat {
+	case ExternalAPIRequestFormatPinecone, ExternalAPIRequestFormatWeaviate, ExternalAPIRequestFormatElasticsearch:
+	case ExternalAPIRequestFormatCustom:
+		if err := ValidateExternalAPIRequestTemplate(apiConfig.RequestTemplate); err != nil {
+			return err
+		}
+	case "":
 		return fmt.Errorf("request format is required for external API")
+	default:
+		return fmt.Errorf("unsupported external API request format %q; use pinecone, weaviate, elasticsearch or custom", apiConfig.RequestFormat)
 	}
-	if apiConfig.MaxResponseBytes < 0 {
-		return fmt.Errorf("external API max_response_bytes must be non-negative")
+	if apiConfig.MaxResponseBytes < 0 || apiConfig.MaxResponseBytes > MaxExternalAPIResponseBytes {
+		return fmt.Errorf("external API max_response_bytes must be between 0 and %d, got %d", MaxExternalAPIResponseBytes, apiConfig.MaxResponseBytes)
 	}
 	if apiConfig.Embedding != nil && !apiConfig.EmbedsQuery() {
 		return fmt.Errorf("embedding: request format %s searches without a query vector; remove embedding", apiConfig.RequestFormat)
@@ -125,8 +133,8 @@ func validateOpenAIRAGBackend(c *ContextSource) error {
 	if openaiConfig.APIKey == "" {
 		return fmt.Errorf("API key is required for OpenAI backend")
 	}
-	if openaiConfig.MaxResponseBytes < 0 {
-		return fmt.Errorf("OpenAI max_response_bytes must be non-negative")
+	if openaiConfig.MaxResponseBytes < 0 || openaiConfig.MaxResponseBytes > MaxExternalAPIResponseBytes {
+		return fmt.Errorf("OpenAI max_response_bytes must be between 0 and %d, got %d", MaxExternalAPIResponseBytes, openaiConfig.MaxResponseBytes)
 	}
 	return nil
 }
@@ -141,6 +149,21 @@ func validateHybridRAGBackend(c *ContextSource) error {
 	}
 	if hybridConfig.Primary == "mcp" || hybridConfig.Fallback == "mcp" {
 		return fmt.Errorf("RAG backend %q is not available: the router has no MCP tool invoker", "mcp")
+	}
+	children := []struct {
+		role, backend string
+		config        *StructuredPayload
+	}{
+		{"primary", hybridConfig.Primary, hybridConfig.PrimaryConfig},
+		{"fallback", hybridConfig.Fallback, hybridConfig.FallbackConfig},
+	}
+	for _, child := range children {
+		if child.backend != "external_api" {
+			continue
+		}
+		if err := validateExternalAPIRAGBackend(&ContextSource{Backend: child.backend, BackendConfig: child.config}); err != nil {
+			return fmt.Errorf("hybrid %s_config: %w", child.role, err)
+		}
 	}
 	return nil
 }

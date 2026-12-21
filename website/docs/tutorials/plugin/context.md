@@ -96,8 +96,21 @@ Choose one backend:
   after the primary fails or returns no documents. `parallel` starts both
   lookups and returns as soon as the primary has documents.
 - **`max_response_bytes`** caps each `external_api` response body; omitted or
-  `0` uses 4 MiB. The same default applies to each OpenAI `direct_search`
-  vector-store search response.
+  `0` uses 4 MiB. The largest accepted value is 64 MiB. The same default
+  applies to each OpenAI `direct_search` vector-store search response.
+- **`request_format`** is `pinecone`, `weaviate`, `elasticsearch` or `custom`.
+  A `custom` source sends `request_template`, a JSON document checked when the
+  config loads. `{{.Query}}` or `${user_content}` stands for the query.
+  `{{.TopK}}` or `${top_k}` stands for `top_k`. `{{.Threshold}}` or
+  `${threshold}` stands for the recall `min_similarity`, else 0. Inside a JSON
+  string a placeholder becomes escaped text of that string. Outside a string
+  it becomes a JSON value: the query a string, `top_k` an integer and the
+  threshold a number. A placeholder may not form an object key. An
+  environment reference in the template is also written as JSON data. Inside
+  a string its value is escaped text. Outside one a value that is exactly one
+  JSON value stays that value. Any other value becomes a string. Placeholder
+  text inside an environment value is never filled. The largest
+  `max_response_bytes` for an `openai` source is also 64 MiB.
 
 The source's `match` block keeps the documents. By default:
 

@@ -283,31 +283,15 @@ func buildElasticsearchRequest(query string, topK int) ([]byte, error) {
 }
 
 // buildCustomRequest builds a custom request from its template: the query,
-// top_k and threshold (recall's min_similarity, else 0) substitute their
-// placeholders.
+// top_k and threshold (recall's min_similarity, else 0) fill their
+// placeholders as encoded JSON, so the query cannot change the request's
+// structure.
 func buildCustomRequest(query string, recall config.MatchRecall, template string) ([]byte, error) {
-	if template == "" {
-		return nil, fmt.Errorf("request template is required for custom format")
-	}
 	threshold := 0.0
 	if recall.MinSimilarity != nil {
 		threshold = *recall.MinSimilarity
 	}
-	// This is a simple substitution: user content that carries template
-	// markers is escaped so it cannot inject placeholders.
-	if strings.Contains(query, "{{") || strings.Contains(query, "}}") || strings.Contains(query, "${") {
-		logging.Warnf("User content contains template markers, potential injection attempt")
-		query = strings.ReplaceAll(query, "{{", "\\{\\{")
-		query = strings.ReplaceAll(query, "}}", "\\}\\}")
-		query = strings.ReplaceAll(query, "${", "\\${")
-	}
-	replaced := strings.ReplaceAll(template, "{{.Query}}", query)
-	replaced = strings.ReplaceAll(replaced, "{{.TopK}}", fmt.Sprintf("%d", recall.TopK))
-	replaced = strings.ReplaceAll(replaced, "{{.Threshold}}", fmt.Sprintf("%.3f", threshold))
-	replaced = strings.ReplaceAll(replaced, "${user_content}", query)
-	replaced = strings.ReplaceAll(replaced, "${top_k}", fmt.Sprintf("%d", recall.TopK))
-	replaced = strings.ReplaceAll(replaced, "${threshold}", fmt.Sprintf("%.3f", threshold))
-	return []byte(replaced), nil
+	return config.RenderExternalAPIRequestTemplate(template, query, recall.TopK, threshold)
 }
 
 // extractDocumentsFromResponse extracts the documents an API response

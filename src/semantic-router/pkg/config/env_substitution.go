@@ -33,8 +33,58 @@ func noEnv(string) (string, bool) { return "", false }
 
 func (e envExpander) expandMap(raw map[string]interface{}) {
 	for key, value := range raw {
+		if template, ok := value.(string); ok && key == "request_template" {
+			raw[key] = e.expandRequestTemplate(template)
+			continue
+		}
 		raw[key] = e.expandValue(value)
 	}
+}
+
+// expandRequestTemplate expands references in an external API request
+// template as expandString does, but writes each value as JSON data where it
+// stands (requestTemplateEnvValue), so a value cannot change the template's
+// structure. A reference kept as written stays as written.
+func (e envExpander) expandRequestTemplate(value string) string {
+	if !strings.Contains(value, "$") {
+		return value
+	}
+	const dollarPlaceholder = "\x00DOLLAR\x00"
+	escaped := strings.ReplaceAll(value, "$$", dollarPlaceholder)
+	var builder strings.Builder
+	builder.Grow(len(escaped))
+	inString, backslash := false, false
+	for i := 0; i < len(escaped); {
+		c := escaped[i]
+		if c != '$' {
+			switch {
+			case backslash:
+				backslash = false
+			case inString && c == '\\':
+				backslash = true
+			case c == '"':
+				inString = !inString
+			}
+			builder.WriteByte(c)
+			i++
+			continue
+		}
+		if backslash {
+			// "\$" is no JSON escape: keep it so every parser rejects it.
+			backslash = false
+			builder.WriteByte(c)
+			i++
+			continue
+		}
+		expanded, next := e.expandDollarToken(escaped, i)
+		if expanded == escaped[i:next] {
+			builder.WriteString(expanded)
+		} else {
+			builder.WriteString(requestTemplateEnvValue(expanded, inString))
+		}
+		i = next
+	}
+	return strings.ReplaceAll(builder.String(), dollarPlaceholder, "$")
 }
 
 func (e envExpander) expandValue(value interface{}) interface{} {
