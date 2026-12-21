@@ -14,7 +14,7 @@ import (
 	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/responseapi"
 )
 
-func newMiniredisStore(t *testing.T) *RedisStore {
+func newMiniredisStore(t testing.TB) *RedisStore {
 	t.Helper()
 
 	server := miniredis.RunT(t)

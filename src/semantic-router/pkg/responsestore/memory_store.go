@@ -3,6 +3,7 @@ package responsestore
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -230,12 +231,15 @@ func (m *MemoryStore) ReadAuthorizedChain(_ context.Context, responseID string, 
 	if cycleAt != "" {
 		logging.Warnf("MemoryStore: circular reference detected at %s", cycleAt)
 	}
+	// The walk collects newest first. Reversing here keeps it outside the lock.
+	slices.Reverse(chain)
 	return chain, err
 }
 
-// walkConversationChain reads the chain under the read lock. A cycle comes back
-// as the ID where it closed, so GetConversationChain can log it once the lock is
-// released: a blocked log sink would otherwise stall every writer.
+// walkConversationChain reads the chain under the read lock, newest first. A
+// cycle comes back as the ID where it closed, so ReadAuthorizedChain can log it
+// once the lock is released: a blocked log sink would otherwise stall every
+// writer.
 func (m *MemoryStore) walkConversationChain(responseID string, authorize func(responseapi.ResponseOrigin) error) ([]*responseapi.StoredResponse, string, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -266,7 +270,7 @@ func (m *MemoryStore) walkConversationChain(responseID string, authorize func(re
 			return nil, "", err
 		}
 		result := *response
-		chain = append([]*responseapi.StoredResponse{&result}, chain...)
+		chain = append(chain, &result)
 		currentID = response.PreviousResponseID
 	}
 	if currentID != "" {
