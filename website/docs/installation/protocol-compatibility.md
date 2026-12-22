@@ -1333,6 +1333,11 @@ tools or error translation.
   keeps it when response capture is on. Every upstream error reply, readable
   or not, is also recorded without its text in the record's
   `route_diagnostics.upstream_error`.
+- A Chat client of a Messages or Responses backend gets `created`, which
+  OpenAI's schema requires, in the `chat.completion` object and in every
+  `chat.completion.chunk` of a stream. Every chunk of one stream carries the
+  same value. It is the backend's creation time, or the Router's when the
+  backend reports none, as Messages backends don't.
 - For Anthropic-compatible providers, an absent nullable `stop_sequence` is
   interpreted as null with a bounded compatibility diagnostic. This applies to
   buffered Messages, `message_start.message`, and `message_delta.delta`.

@@ -13,6 +13,7 @@
               "index": 0
             }
           ],
+          "created": 1700000000,
           "id": "resp_interleaved",
           "model": "public-model",
           "object": "chat.completion.chunk"
@@ -30,6 +31,7 @@
               "index": 0
             }
           ],
+          "created": 1700000000,
           "id": "resp_interleaved",
           "model": "public-model",
           "object": "chat.completion.chunk"
@@ -47,6 +49,7 @@
               "index": 0
             }
           ],
+          "created": 1700000000,
           "id": "resp_interleaved",
           "model": "public-model",
           "object": "chat.completion.chunk"
@@ -64,6 +67,7 @@
               "index": 0
             }
           ],
+          "created": 1700000000,
           "id": "resp_interleaved",
           "model": "public-model",
           "object": "chat.completion.chunk"
@@ -81,6 +85,7 @@
               "index": 0
             }
           ],
+          "created": 1700000000,
           "id": "resp_interleaved",
           "model": "public-model",
           "object": "chat.completion.chunk"
@@ -96,6 +101,7 @@
               "index": 0
             }
           ],
+          "created": 1700000000,
           "id": "resp_interleaved",
           "model": "public-model",
           "object": "chat.completion.chunk"

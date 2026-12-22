@@ -22,6 +22,10 @@ import (
 // A gzip reply is decoded before any response phase reads it, so the client,
 // usage accounting and every later phase see what an identity reply gives.
 func TestGzipReplyMatchesIdentityReply(t *testing.T) {
+	// Both runs stamp the same Router time on replies that report none.
+	previous := replyCreatedNow
+	replyCreatedNow = func() time.Time { return time.Unix(1700000000, 0) }
+	t.Cleanup(func() { replyCreatedNow = previous })
 	for _, internal := range []bool{false, true} {
 		for _, client := range extProcMatrixFormats {
 			if internal && client != llmprotocol.OpenAIChatV1 {

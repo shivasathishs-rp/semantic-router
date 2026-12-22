@@ -16,6 +16,7 @@ import (
 )
 
 func TestGoldenCapabilityMatrix(t *testing.T) {
+	pinChatCreatedClock(t, goldenChatCreated)
 	directory := filepath.Join("testdata", "golden", "capability")
 	inputs, err := filepath.Glob(filepath.Join(directory, "*-in.json"))
 	if err != nil {

@@ -113,6 +113,7 @@ type goldenStreamFrame struct {
 }
 
 func TestGoldenStreamTranslationMatrix(t *testing.T) {
+	pinChatCreatedClock(t, goldenChatCreated)
 	directory := filepath.Join("testdata", "golden", "stream")
 	inputs, err := filepath.Glob(filepath.Join(directory, "*-in.json"))
 	if err != nil {
@@ -168,6 +169,7 @@ func assertGoldenStreamTarget(
 }
 
 func TestGoldenStreamTranslationIsChunkBoundaryIndependent(t *testing.T) {
+	pinChatCreatedClock(t, goldenChatCreated)
 	directory := filepath.Join("testdata", "golden", "stream")
 	inputs, err := filepath.Glob(filepath.Join(directory, "*-in.json"))
 	if err != nil {

@@ -160,15 +160,22 @@ func clientResponseMutation(ctx *RequestContext, backend llmprotocol.WireFormat)
 	return clientResponseMutationWithIDs(ctx, backend, nil)
 }
 
+// replyCreatedNow is the Router's time for a buffered reply whose backend
+// reports no creation time; tests pin it.
+var replyCreatedNow = time.Now
+
 // clientResponseMutationWithIDs also gives the reply's tool calls the ids
 // shorten returns (toolCallIDShortener). A reply it leaves as decoded reports
 // ErrResponseUnchanged, so a same-format client keeps the provider's bytes.
 func clientResponseMutationWithIDs(ctx *RequestContext, backend llmprotocol.WireFormat, shorten func(string) string) protocolcodec.ResponseMutation {
 	responseID := responseObjectPublicID(ctx)
+	// A Chat reply from another format's backend needs created, which
+	// Messages backends don't report.
+	chatCreated := ctx != nil && ctx.SourceFormat == llmprotocol.OpenAIChatV1 && backend != llmprotocol.OpenAIChatV1
 	omitReasoning := omitCrossFormatReasoning(ctx, backend)
 	namespaces := requestToolNamespaces(ctx)
 	customs := requestCustomTools(ctx, backend)
-	rewrites := responseID != "" || omitReasoning || len(namespaces) > 0 || len(customs) > 0
+	rewrites := responseID != "" || chatCreated || omitReasoning || len(namespaces) > 0 || len(customs) > 0
 	if !rewrites && shorten == nil {
 		return nil
 	}
@@ -177,9 +184,9 @@ func clientResponseMutationWithIDs(ctx *RequestContext, backend llmprotocol.Wire
 			// The Router owns the Responses object: its ID, and its creation
 			// time when the backend reports none, as Messages backends don't.
 			response.ID = responseID
-			if response.CreatedAt.IsZero() {
-				response.CreatedAt = time.Now().UTC()
-			}
+		}
+		if (responseID != "" || chatCreated) && response.CreatedAt.IsZero() {
+			response.CreatedAt = replyCreatedNow().UTC()
 		}
 		customs.RestoreResponse(response)
 		namespaces.RestoreResponse(response)
